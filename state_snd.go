@@ -56,7 +56,7 @@ func (eventInit) String() string {
 }
 
 func (v eventInit) exec(c *Connection) error {
-	return notAcceptableEvent{e: v, s: c.state}
+	return notAcceptableEvent{e: v, s: c.State()}
 }
 
 // Connect
@@ -67,10 +67,10 @@ func (eventConnect) String() string {
 }
 
 func (v eventConnect) exec(c *Connection) error {
-	if c.state != closed {
-		return notAcceptableEvent{e: v, s: c.state}
+	if !c.stateIs(closed) {
+		return notAcceptableEvent{e: v, s: c.State()}
 	}
-	c.state = waitCEA
+	c.update(waitCEA)
 
 	avps := []AVP{}
 	avps = append(avps, SetOriginHost(Host))
@@ -143,8 +143,8 @@ func (eventWatchdog) String() string {
 }
 
 func (v eventWatchdog) exec(c *Connection) error {
-	if c.state != open && c.state != locked {
-		return notAcceptableEvent{e: v, s: c.state}
+	if !c.stateIs(open) && !c.stateIs(locked) {
+		return notAcceptableEvent{e: v, s: c.State()}
 	}
 
 	c.wdCount++
@@ -202,10 +202,10 @@ func (eventLock) String() string {
 }
 
 func (v eventLock) exec(c *Connection) error {
-	if c.state != open {
-		return notAcceptableEvent{e: v, s: c.state}
+	if !c.stateIs(open) {
+		return notAcceptableEvent{e: v, s: c.State()}
 	}
-	c.state = locked
+	c.update(locked)
 	return nil
 }
 
@@ -219,12 +219,12 @@ func (v eventStop) String() string {
 }
 
 func (v eventStop) exec(c *Connection) error {
-	if c.state != open && c.state != locked {
-		err := notAcceptableEvent{e: v, s: c.state}
+	if !c.stateIs(open) && !c.stateIs(locked) {
+		err := notAcceptableEvent{e: v, s: c.State()}
 		c.notify <- eventPeerDisc{reason: err}
 		return err
 	}
-	c.state = closing
+	c.update(closing)
 	c.wdTimer.Stop()
 
 	avps := []AVP{}
@@ -277,15 +277,15 @@ func (v eventPeerDisc) String() string {
 }
 
 func (v eventPeerDisc) exec(c *Connection) error {
-	if c.state == closed {
+	if c.stateIs(closed) {
 		return v.reason
 	}
-	if c.state == closing {
+	if c.stateIs(closing) {
 		v.reason = nil
 	}
 
 	c.conn.Close()
-	c.state = closed
+	c.update(closed)
 
 	for _, ch := range c.sndQueue {
 		close(ch)
@@ -307,8 +307,8 @@ func (eventSndMsg) String() string {
 }
 
 func (v eventSndMsg) exec(c *Connection) error {
-	if c.state != open && c.state != locked {
-		return notAcceptableEvent{e: v, s: c.state}
+	if !c.stateIs(open) && !c.stateIs(locked) {
+		return notAcceptableEvent{e: v, s: c.State()}
 	}
 
 	v.m.PeerName = c.Host

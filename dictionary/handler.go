@@ -41,7 +41,7 @@ func registerHandler(p Post, path string, cid, aid, vid uint32, rt diameter.Rout
 			}
 		}
 
-		txjson, e := encodeAVPtoJSON(avps)
+		txjson, e := AVPtoJSON(avps)
 		if e != nil {
 			return diameterErr(path, nil, 0, nil, avps, diameter.InvalidAvpValue, e)
 		}
@@ -69,7 +69,13 @@ func registerHandler(p Post, path string, cid, aid, vid uint32, rt diameter.Rout
 			return diameterErr(path, txjson, r.StatusCode, nil, avps, diameter.UnableToComply, e)
 		}
 
-		avps, rxjson, e := decodeJSONtoAVP(r.Body)
+		rxjson, e := io.ReadAll(r.Body)
+		if e != nil {
+			return diameterErr(path, txjson, r.StatusCode, nil, avps, diameter.UnableToComply,
+				errors.New("unable to receive HTTP response: "+e.Error()))
+		}
+
+		avps, e = JSONtoAVP(rxjson)
 		if e != nil {
 			return diameterErr(path, txjson, r.StatusCode, nil, avps, diameter.UnableToComply, e)
 		}
@@ -95,10 +101,18 @@ func registerHandler(p Post, path string, cid, aid, vid uint32, rt diameter.Rout
 	handleTx := diameter.Handle(cid, aid, vid, serveDiameter, rt)
 
 	serveHttp := func(w http.ResponseWriter, r *http.Request) {
-		avps, txJson, e := decodeJSONtoAVP(r.Body)
+		txjson, e := io.ReadAll(r.Body)
 		r.Body.Close()
 		if e != nil {
-			httpErr(path, txJson, http.StatusBadRequest,
+			httpErr(path, nil, http.StatusBadRequest,
+				"failed to get AVP data", "unable to receive HTTP response: "+e.Error(), w)
+			return
+		}
+
+		avps, e := JSONtoAVP(txjson)
+		r.Body.Close()
+		if e != nil {
+			httpErr(path, txjson, http.StatusBadRequest,
 				"failed to get AVP data", e.Error(), w)
 			return
 		}
@@ -132,20 +146,20 @@ func registerHandler(p Post, path string, cid, aid, vid uint32, rt diameter.Rout
 		}
 		_, avps = handleTx(retry, avps)
 
-		rxJson, e := encodeAVPtoJSON(avps)
+		rxjson, e := AVPtoJSON(avps)
 		if e != nil {
-			httpErr(path, txJson, http.StatusInternalServerError,
+			httpErr(path, txjson, http.StatusInternalServerError,
 				"failed to get JSON data", e.Error(), w)
 			return
 		}
 
 		if TraceRxHttpRequest != nil {
-			TraceRxHttpRequest(path, txJson, http.StatusOK, rxJson, nil)
+			TraceRxHttpRequest(path, txjson, http.StatusOK, rxjson, nil)
 		}
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		w.Write(rxJson)
+		w.Write(rxjson)
 	}
 	http.HandleFunc("POST "+path, serveHttp)
 }
@@ -196,7 +210,7 @@ func diameterErr(
 	return true, ret
 }
 
-func encodeAVPtoJSON(avps []diameter.AVP) ([]byte, error) {
+func AVPtoJSON(avps []diameter.AVP) ([]byte, error) {
 	if a, e := decodeAVPs(avps); e != nil {
 		return nil, errors.New(
 			"unable to decode Diameter AVP by dictionary: " + e.Error())
@@ -208,15 +222,18 @@ func encodeAVPtoJSON(avps []diameter.AVP) ([]byte, error) {
 	}
 }
 
-func decodeJSONtoAVP(r io.ReadCloser) ([]diameter.AVP, []byte, error) {
+func JSONtoAVP(j []byte) ([]diameter.AVP, error) {
 	data := make(map[string]any)
-	if j, e := io.ReadAll(r); e != nil {
-		return nil, nil, errors.New("unable to receive HTTP response: " + e.Error())
-	} else if e = json.Unmarshal(j, &data); e != nil {
-		return nil, j, errors.New("invalid JSON data of AVP: " + e.Error())
+	dec := json.NewDecoder(bytes.NewReader(j))
+	dec.UseNumber()
+
+	if e := dec.Decode(&data); e != nil {
+		return nil, errors.New("invalid JSON data of AVP: " + e.Error())
 	} else if a, e := encodeAVPs(data); e != nil {
-		return nil, j, errors.New("unable to encode Diameter AVP by dictionary: " + e.Error())
+		return nil, errors.New("unable to encode Diameter AVP by dictionary: " + e.Error())
+	} else if e = dec.Decode(&data); e != io.EOF {
+		return nil, errors.New("invalid JSON data")
 	} else {
-		return a, j, nil
+		return a, nil
 	}
 }

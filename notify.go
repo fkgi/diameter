@@ -40,7 +40,12 @@ func (c *Connection) PeerAddr() net.Addr {
 
 // State returns state machine state
 func (c *Connection) State() string {
-	return c.state.String()
+	current := closed
+	if c.state != nil {
+		current = <-c.state
+		c.state <- current
+	}
+	return current.String()
 }
 
 // EventQueue returns length of event queue
@@ -51,7 +56,7 @@ func (c *Connection) EventQueue() int {
 // AvailableApplications returns supported application list
 func (c *Connection) AvailableApplications() []uint32 {
 	ret := []uint32{}
-	if c.state == open {
+	if c.stateIs(open) {
 		for k := range c.commonApp {
 			ret = append(ret, k)
 		}

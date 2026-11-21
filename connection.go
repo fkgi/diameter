@@ -36,12 +36,30 @@ type Connection struct {
 
 	conn   net.Conn        // Transport connection
 	notify chan stateEvent // state change notification queue
-	state  conState        // current state
+	state  chan conState   // current state
 
 	sndQueue map[uint32]chan Message // Sending Request message queue
 	rcvQueue chan Message            // Receiving Request message queue
 
 	commonApp map[uint32]application
+}
+
+func (c *Connection) stateIs(s conState) bool {
+	if c.state == nil {
+		return s == closed
+	}
+	current := <-c.state
+	c.state <- current
+	return current == s
+}
+
+func (c *Connection) update(s conState) {
+	if c.state == nil {
+		c.state = make(chan conState, 1)
+	} else {
+		<-c.state
+	}
+	c.state <- s
 }
 
 func overwriteAVP(org []AVP, overwrite []AVP) []AVP {
@@ -76,21 +94,21 @@ func overwriteAVP(org []AVP, overwrite []AVP) []AVP {
 
 // DialAndServe start handling Diameter connection as initiator
 func (c *Connection) DialAndServe(con net.Conn) (e error) {
-	if c.conn != nil || c.state != closed {
+	if c.conn != nil || !c.stateIs(closed) {
 		return errors.New("reusing connection is not acceptable")
 	}
 	c.conn = con
-	c.state = closed
+	c.update(closed)
 	return c.serve()
 }
 
 // ListenAndServe start handling Diameter connection as responder
 func (c *Connection) ListenAndServe(con net.Conn) (e error) {
-	if c.conn != nil || c.state != closed {
+	if c.conn != nil || !c.stateIs(closed) {
 		return errors.New("reusing connection is not acceptable")
 	}
 	c.conn = con
-	c.state = waitCER
+	c.update(waitCER)
 	return c.serve()
 }
 
@@ -142,14 +160,15 @@ func (c *Connection) serve() error {
 		TraceEvent(c, shutdown.String(), eventInit{}.String(), nil)
 	}
 
-	if c.state != waitCER {
+	if !c.stateIs(waitCER) {
 		c.notify <- eventConnect{}
 	}
 
 	var old conState
 	for {
 		event := <-c.notify
-		old = c.state
+		old = <-c.state
+		c.state <- old
 		err := event.exec(c)
 		if TraceEvent != nil {
 			switch event.(type) {
@@ -176,7 +195,7 @@ func (c *Connection) serve() error {
 
 // Close Diameter connection and stop state machine.
 func (c *Connection) Close(cause Enumerated) {
-	if c.state == open {
+	if c.stateIs(open) {
 		c.notify <- eventLock{}
 		for len(c.rcvQueue) != 0 || len(c.sndQueue) != 0 {
 			time.Sleep(time.Millisecond * 100)

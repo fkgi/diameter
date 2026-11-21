@@ -90,6 +90,9 @@ func (a AVP) MarshalTo(w io.Writer) error {
 		lng += 4
 	}
 	buf := new(bytes.Buffer)
+	if lng > 0xffffff {
+		return fmt.Errorf("too large AVP")
+	}
 	binary.Write(buf, binary.BigEndian, lng)
 	b.Write(buf.Bytes()[1:4])
 
@@ -259,7 +262,7 @@ func (a AVP) Decode(d interface{}) (e error) {
 			buf := bytes.NewReader(a.Data)
 			var t uint32
 			if e = binary.Read(buf, binary.BigEndian, &t); e == nil {
-				*d = time.Unix(int64(t-2208988800), int64(0))
+				*d = time.Unix(int64(t)-2208988800, int64(0))
 			}
 		}
 	case *Identity:

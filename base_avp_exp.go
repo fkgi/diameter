@@ -222,7 +222,7 @@ func GetAuthSessionState(a AVP) (v bool, e error) {
 	s := new(Enumerated)
 	if a.VendorID != 0 || !a.Mandatory {
 		e = InvalidAVP{Code: InvalidAvpBits, AVP: a}
-	} else if e = a.wrapedDecode(s); e != nil {
+	} else if e = a.wrapedDecode(s); e == nil {
 		switch *s {
 		case 0:
 			v = true

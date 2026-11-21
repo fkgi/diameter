@@ -3,6 +3,7 @@ package sctp
 import (
 	"fmt"
 	"net"
+	"time"
 )
 
 // SCTPListener is a SCTP network listener.
@@ -72,7 +73,9 @@ func (l *SCTPListener) Accept() (net.Conn, error) {
 
 // AcceptSCTP accepts the next incoming call and returns the new connection.
 func (l *SCTPListener) AcceptSCTP() (c *SCTPConn, e error) {
-	c = &SCTPConn{}
+	c = &SCTPConn{
+		wDeadline: make(chan time.Time, 1),
+		rDeadline: make(chan time.Time, 1)}
 	if c.sock, e = sockAccept(l); e != nil {
 	} else if e = registerPoll(c); e != nil {
 		sockClose(c.sock)
@@ -80,6 +83,8 @@ func (l *SCTPListener) AcceptSCTP() (c *SCTPConn, e error) {
 	if e != nil {
 		e = &net.OpError{Op: "accept", Net: "sctp", Addr: l.Addr(), Err: e}
 	}
+	c.wDeadline <- time.Time{}
+	c.rDeadline <- time.Time{}
 	return
 }
 

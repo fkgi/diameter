@@ -36,9 +36,9 @@ func (eventRcvDWR) String() string {
 
 func (v eventRcvDWR) exec(c *Connection) error {
 	var err error
-	if c.state != open && c.state != locked {
+	if !c.stateIs(open) && !c.stateIs(locked) {
 		err = RejectRxMessage{
-			State: c.state, ErrMsg: "DWR is not acceptable"}
+			State: c.State(), ErrMsg: "DWR is not acceptable"}
 	}
 	if TraceRxMessage != nil {
 		TraceRxMessage(c, v.m, err)
@@ -174,10 +174,10 @@ func (v eventRcvDWA) exec(c *Connection) error {
 	if v.m.FlgP {
 		err = InvalidMessage{
 			Code: InvalidHdrBits, ErrMsg: "DWA must not enable P flag"}
-	} else if c.state != open {
+	} else if !c.stateIs(open) {
 		err = InvalidMessage{
 			Code:   UnableToComply,
-			ErrMsg: "DWA is not acceptable in " + c.state.String() + " state"}
+			ErrMsg: "DWA is not acceptable in " + c.State() + " state"}
 	} else if _, ok := c.sndQueue[v.m.HbHID]; !ok {
 		err = InvalidMessage{
 			Code:   UnableToComply,

@@ -76,7 +76,7 @@ func (e FailureAnswer) Error() string {
 }
 
 type RejectRxMessage struct {
-	State  conState
+	State  string
 	ErrMsg string
 }
 
@@ -95,7 +95,7 @@ func (err TransportTxError) Error() string {
 
 type notAcceptableEvent struct {
 	e stateEvent
-	s conState
+	s string
 }
 
 func (err notAcceptableEvent) Error() string {

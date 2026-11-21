@@ -9,8 +9,8 @@ import (
 // SCTPConn is an implementation of the Conn interface for SCTP network connections.
 type SCTPConn struct {
 	sock      int
-	wDeadline time.Time
-	rDeadline time.Time
+	wDeadline chan (time.Time)
+	rDeadline chan (time.Time)
 	wPoll     chan any
 	rPoll     chan any
 }
@@ -23,7 +23,7 @@ type Dialer struct {
 // NewDialer bind local interface for SCTP connection
 func NewDialer(laddr *SCTPAddr) (d *Dialer, e error) {
 	d = &Dialer{}
-	if laddr == nil || len(laddr.IP) == 0{
+	if laddr == nil || len(laddr.IP) == 0 {
 		e = fmt.Errorf("no local address")
 	} else if laddr.IP[0].To4() != nil {
 		d.sock, e = sockOpenV4(true)
@@ -58,7 +58,9 @@ func (d *Dialer) Addr() net.Addr {
 
 // Dial to new peer and make new SCTP connection
 func (d *Dialer) Dial(raddr *SCTPAddr) (c *SCTPConn, e error) {
-	c = &SCTPConn{}
+	c = &SCTPConn{
+		wDeadline: make(chan time.Time, 1),
+		rDeadline: make(chan time.Time, 1)}
 	if raddr == nil {
 		e = fmt.Errorf("nil peer address")
 	} else if c.sock, e = sctpConnectx(d.sock, raddr.rawBytes()); e != nil {
@@ -69,6 +71,8 @@ func (d *Dialer) Dial(raddr *SCTPAddr) (c *SCTPConn, e error) {
 	if e != nil {
 		e = &net.OpError{Op: "dial", Net: "sctp", Source: d.Addr(), Addr: raddr, Err: e}
 	}
+	c.wDeadline <- time.Time{}
+	c.rDeadline <- time.Time{}
 	return
 }
 
@@ -80,9 +84,13 @@ func (d *Dialer) Close() (e error) {
 // DialSCTP connects from the local address laddr
 // to the remote address raddr.
 func DialSCTP(laddr, raddr *SCTPAddr) (c *SCTPConn, e error) {
-	var d *Dialer
-	if d, e = NewDialer(laddr); e == nil {
+	d, e := NewDialer(laddr)
+	if e == nil {
 		c, e = d.Dial(raddr)
+		if ce := d.Close(); e == nil && ce != nil {
+			c.Close()
+			e = ce
+		}
 	}
 	return
 }
@@ -141,20 +149,24 @@ func (c *SCTPConn) RemoteAddr() net.Addr {
 
 // SetDeadline implements the Conn SetDeadline method.
 func (c *SCTPConn) SetDeadline(t time.Time) error {
-	c.rDeadline = t
-	c.wDeadline = t
+	<-c.rDeadline
+	c.rDeadline <- t
+	<-c.wDeadline
+	c.wDeadline <- t
 	return nil
 }
 
 // SetReadDeadline implements the Conn SetReadDeadline method.
 func (c *SCTPConn) SetReadDeadline(t time.Time) error {
-	c.rDeadline = t
+	<-c.rDeadline
+	c.rDeadline <- t
 	return nil
 }
 
 // SetWriteDeadline implements the Conn SetWriteDeadline method.
 func (c *SCTPConn) SetWriteDeadline(t time.Time) error {
-	c.wDeadline = t
+	<-c.wDeadline
+	c.wDeadline <- t
 	return nil
 }
 

@@ -3,10 +3,13 @@ package dictionary
 import (
 	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/fkgi/diameter"
@@ -24,8 +27,7 @@ func EncodeMessage(name string) (m diameter.Message, e error) {
 	return
 }
 
-// EncodeAVP encodes a value using the dictionary definition for an AVP name.
-func EncodeAVP(name string, value any) (diameter.AVP, error) {
+func encodeAVP(name string, value any) (diameter.AVP, error) {
 	if f, ok := encAVPs[name]; ok {
 		return f(value)
 	}
@@ -38,7 +40,7 @@ func encodeAVPs(d map[string]any) ([]diameter.AVP, error) {
 	for k, v := range d {
 		if l, ok := v.([]any); ok {
 			for _, v := range l {
-				a, e := EncodeAVP(k, v)
+				a, e := encodeAVP(k, v)
 				if e != nil {
 					return nil, fmt.Errorf("%s is invalid: %v", k, e)
 				}
@@ -50,7 +52,7 @@ func encodeAVPs(d map[string]any) ([]diameter.AVP, error) {
 				}
 			}
 		} else {
-			a, e := EncodeAVP(k, v)
+			a, e := encodeAVP(k, v)
 			if e != nil {
 				return nil, fmt.Errorf("%s is invalid: %v", k, e)
 			}
@@ -93,55 +95,77 @@ func encOctetString(v any, avp *diameter.AVP) error {
 func encInteger32(v any, avp *diameter.AVP) error {
 	if v == nil {
 		return avp.Encode(nil)
-	} else if d, ok := v.(float64); ok {
+	} else if d, ok := v.(json.Number); !ok {
+		return errors.New("not Number")
+	} else if d, e := strconv.ParseInt(d.String(), 10, 32); e != nil {
+		return e
+	} else {
 		return avp.Encode(int32(d))
 	}
-	return errors.New("not Number")
 }
 
 func encInteger64(v any, avp *diameter.AVP) error {
 	if v == nil {
 		return avp.Encode(nil)
-	} else if d, ok := v.(float64); ok {
+	} else if d, ok := v.(json.Number); !ok {
+		return errors.New("not Number")
+	} else if d, e := strconv.ParseInt(d.String(), 10, 64); e != nil {
+		return e
+	} else {
 		return avp.Encode(int64(d))
 	}
-	return errors.New("not Number")
 }
 
 func encUnsigned32(v any, avp *diameter.AVP) error {
 	if v == nil {
 		return avp.Encode(nil)
-	} else if d, ok := v.(float64); ok {
+	} else if d, ok := v.(json.Number); !ok {
+		return errors.New("not Number")
+	} else if d, e := strconv.ParseUint(d.String(), 10, 32); e != nil {
+		return e
+	} else {
 		return avp.Encode(uint32(d))
 	}
-	return errors.New("not Number")
 }
 
 func encUnsigned64(v any, avp *diameter.AVP) error {
 	if v == nil {
 		return avp.Encode(nil)
-	} else if d, ok := v.(float64); ok {
+	} else if d, ok := v.(json.Number); !ok {
+		return errors.New("not Number")
+	} else if d, e := strconv.ParseUint(d.String(), 10, 64); e != nil {
+		return e
+	} else {
 		return avp.Encode(uint64(d))
 	}
-	return errors.New("not Number")
 }
 
 func encFloat32(v any, avp *diameter.AVP) error {
 	if v == nil {
 		return avp.Encode(nil)
-	} else if d, ok := v.(float64); ok {
+	} else if d, ok := v.(json.Number); !ok {
+		return errors.New("not Number")
+	} else if d, e := d.Float64(); e != nil {
+		return e
+	} else if math.IsNaN(d) || math.IsInf(d, 0) {
+		return errors.New("invalid float value: NaN or Inf")
+	} else if math.Abs(d) > math.MaxFloat32 {
+		return fmt.Errorf("value out of float32 range: %v", d)
+	} else {
 		return avp.Encode(float32(d))
 	}
-	return errors.New("not Number")
 }
 
 func encFloat64(v any, avp *diameter.AVP) error {
 	if v == nil {
 		return avp.Encode(nil)
-	} else if d, ok := v.(float64); ok {
-		return avp.Encode(d)
+	} else if d, ok := v.(json.Number); !ok {
+		return errors.New("not Number")
+	} else if d, e := d.Float64(); e != nil {
+		return e
+	} else {
+		return avp.Encode(float64(d))
 	}
-	return errors.New("not Number")
 }
 
 func encGrouped(v any, avp *diameter.AVP) (e error) {
@@ -158,7 +182,7 @@ func encGrouped(v any, avp *diameter.AVP) (e error) {
 	for k, v := range a {
 		if l, ok := v.([]any); ok {
 			for _, v := range l {
-				a, e := EncodeAVP(k, v)
+				a, e := encodeAVP(k, v)
 				if e != nil {
 					return fmt.Errorf("%s is invalid: %v", k, e)
 				}
@@ -170,7 +194,7 @@ func encGrouped(v any, avp *diameter.AVP) (e error) {
 				}
 			}
 		} else {
-			a, e := EncodeAVP(k, v)
+			a, e := encodeAVP(k, v)
 			if e != nil {
 				return fmt.Errorf("%s is invalid: %v", k, e)
 			}

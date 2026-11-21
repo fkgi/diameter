@@ -13,7 +13,7 @@ import (
 
 var (
 	connections = make(chan map[net.Conn]*diameter.Connection, 1)
-	reference   = []*diameter.Connection{}
+	//reference   = []*diameter.Connection{}
 
 	block = make(chan any)
 )
@@ -25,11 +25,6 @@ func init() {
 func appendCon(c net.Conn, con *diameter.Connection, f func(net.Conn) error) {
 	list := <-connections
 	list[c] = con
-	cons := make([]*diameter.Connection, 0, len(list))
-	for _, v := range list {
-		cons = append(cons, v)
-	}
-	reference = cons
 	connections <- list
 
 	e := f(c)
@@ -41,11 +36,6 @@ func appendCon(c net.Conn, con *diameter.Connection, f func(net.Conn) error) {
 
 	list = <-connections
 	delete(list, c)
-	cons = make([]*diameter.Connection, 0, len(list))
-	for _, v := range list {
-		cons = append(cons, v)
-	}
-	reference = cons
 	connections <- list
 }
 
@@ -72,11 +62,15 @@ func closeCon() {
 
 func selectCon(diameter.Message) *diameter.Connection {
 	r := []*diameter.Connection{}
-	for _, c := range reference {
+
+	list := <-connections
+	for _, c := range list {
 		if c.State() == "open" {
 			r = append(r, c)
 		}
 	}
+	connections <- list
+
 	if l := len(r); l == 0 {
 		return nil
 	} else if l == 1 {

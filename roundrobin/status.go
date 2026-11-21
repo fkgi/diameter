@@ -31,11 +31,12 @@ func metricsHandler(w http.ResponseWriter, _ *http.Request) {
 	fmt.Fprintln(w, "# TYPE roundrobin_active_worker gauge")
 	fmt.Fprintf(w, "roundrobin_active_worker %d\n", diameter.ActiveSharedWorkers())
 
-	if len(reference) != 0 {
+	list := <-connections
+	if len(list) != 0 {
 		fmt.Fprintln(w, "# HELP roundrobin_diameter_connection_state Status of Diameter connection(down=0, up=1)")
 		fmt.Fprintln(w, "# TYPE roundrobin_diameter_connection_state gauge")
 	}
-	for _, a := range reference {
+	for _, a := range list {
 		switch a.State() {
 		case "open", "locked":
 			fmt.Fprintf(w, "roundrobin_diameter_connection_state{peer=\"%s\"} 1\n", a.Host)
@@ -43,6 +44,7 @@ func metricsHandler(w http.ResponseWriter, _ *http.Request) {
 			fmt.Fprintf(w, "roundrobin_diameter_connection_state{peer=\"%s\"} 0\n", a.Host)
 		}
 	}
+	connections <- list
 
 	m := <-txMetrics
 	if len(m) != 0 {

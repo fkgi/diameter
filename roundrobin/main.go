@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -303,26 +302,37 @@ func encodeAVPs(s string) ([]diameter.AVP, error) {
 		return nil, nil
 	}
 
-	d := map[string]any{}
-	if e := json.Unmarshal([]byte(s), &d); e != nil {
-		return nil, e
-	}
+	return dictionary.JSONtoAVP([]byte(s))
 
-	avps := []diameter.AVP{}
-	for k, v := range d {
-		if l, ok := v.([]any); ok {
-			for _, v := range l {
-				if a, e := dictionary.EncodeAVP(k, v); e != nil {
-					return nil, fmt.Errorf("%s is invalid: %v", k, e)
-				} else {
-					avps = append(avps, a)
-				}
-			}
-		} else if a, e := dictionary.EncodeAVP(k, v); e != nil {
-			return nil, fmt.Errorf("%s is invalid: %v", k, e)
-		} else {
-			avps = append(avps, a)
+	/*
+		dec := json.NewDecoder(bytes.NewBufferString(s))
+		dec.UseNumber()
+
+		d := map[string]any{}
+		if e := dec.Decode(&d); e != nil {
+			return nil, e
 		}
-	}
-	return avps, nil
+
+		avps := []diameter.AVP{}
+		for k, v := range d {
+			if l, ok := v.([]any); ok {
+				for _, v := range l {
+					if a, e := dictionary.EncodeAVP(k, v); e != nil {
+						return nil, fmt.Errorf("%s is invalid: %v", k, e)
+					} else {
+						avps = append(avps, a)
+					}
+				}
+			} else if a, e := dictionary.EncodeAVP(k, v); e != nil {
+				return nil, fmt.Errorf("%s is invalid: %v", k, e)
+			} else {
+				avps = append(avps, a)
+			}
+		}
+
+		if e := dec.Decode(&d); e != io.EOF {
+			return nil, fmt.Errorf("invalid JSON data")
+		}
+		return avps, nil
+	*/
 }

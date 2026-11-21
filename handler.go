@@ -82,7 +82,7 @@ var DefaultRxHandler func(Message) Message = func(m Message) Message {
 
 // DefaultTxHandler for sending Diameter request message without Handler or relay application.
 func (c *Connection) DefaultTxHandler(m Message) Message {
-	if c.state != open {
+	if !c.stateIs(open) {
 		return m.GenerateAnswerBy(UnableToDeliver)
 	}
 	if _, ok := c.commonApp[m.AppID]; !ok && len(c.commonApp) != 0 {
@@ -97,7 +97,7 @@ func (c *Connection) DefaultTxHandler(m Message) Message {
 }
 
 func (c *Connection) send(m Message) Message {
-	if c.state != open {
+	if !c.stateIs(open) {
 		return m.GenerateAnswerBy(UnableToDeliver)
 	}
 

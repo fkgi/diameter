@@ -5,6 +5,7 @@ package sctp
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"syscall"
 	"time"
@@ -284,12 +285,14 @@ func sctpSend(c *SCTPConn, b []byte) (n int, e error) {
 			return
 		}
 
-		if c.wDeadline.IsZero() {
+		deadline := <-c.wDeadline
+		c.wDeadline <- deadline
+		if deadline.IsZero() {
 			<-c.wPoll
 		} else {
 			select {
 			case <-c.wPoll:
-			case <-time.After(time.Until(c.wDeadline)):
+			case <-time.After(time.Until(deadline)):
 				e = busy{}
 				return
 			}
@@ -317,14 +320,23 @@ func sctpRecvmsg(c *SCTPConn, b []byte) (n int, e error) {
 		switch e {
 		case nil:
 			if f&0x8000 != 0 { // MSG_NOTIFICATION
-				if b[1] == 0x80 && b[0] == 0x01 && // SCTP_ASSOC_CHANGE
-					(b[8] == 0x03 || b[8] == 0x01) {
-					// SCTP_COMM_LOST | SCTP_SHUTDOWN_COMP
-					cs := <-cmap
-					delete(cs, int32(c.sock))
-					cmap <- cs
-					e = io.EOF
+				if len(b) < 8 {
+					e = fmt.Errorf("invalid notification")
 					return
+				}
+				if b[1] == 0x80 && b[0] == 0x01 { // SCTP_ASSOC_CHANGE
+					if len(b) < 9 {
+						e = fmt.Errorf("invalid notification")
+						return
+					}
+					if b[8] == 0x03 || b[8] == 0x01 {
+						// SCTP_COMM_LOST | SCTP_SHUTDOWN_COMP
+						cs := <-cmap
+						delete(cs, int32(c.sock))
+						cmap <- cs
+						e = io.EOF
+						return
+					}
 				}
 			} else {
 				if n <= 0 && on <= 0 {
@@ -333,12 +345,14 @@ func sctpRecvmsg(c *SCTPConn, b []byte) (n int, e error) {
 				return
 			}
 		case syscall.EAGAIN:
-			if c.rDeadline.IsZero() {
+			deadline := <-c.rDeadline
+			c.rDeadline <- deadline
+			if deadline.IsZero() {
 				<-c.rPoll
 			} else {
 				select {
 				case <-c.rPoll:
-				case <-time.After(time.Until(c.rDeadline)):
+				case <-time.After(time.Until(deadline)):
 					e = busy{}
 					return
 				}

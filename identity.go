@@ -51,10 +51,20 @@ func ParseURI(str string) (uri URI, err error) {
 	} else {
 		uri.Scheme = string(t.Child(idSCHEME).V)
 		uri.Fqdn = Identity(t.Child(idFQDN).V)
-		p, _ := strconv.ParseInt(string(t.Child(idPORT).V), 10, 32)
-		uri.Port = int(p)
-		uri.Transport = string(t.Child(idTRANSPORT).V)
-		uri.Protocol = string(t.Child(idPROTOCOL).V)
+		if ch := t.Child(idPORT); ch == nil {
+		} else if pstr := string(ch.V); pstr == "" {
+		} else if p, e := strconv.Atoi(pstr); e != nil || p > 65535 || p < 1 {
+			err = fmt.Errorf("invalid port number")
+			return
+		} else {
+			uri.Port = int(p)
+		}
+		if ch := t.Child(idTRANSPORT); ch != nil {
+			uri.Transport = string(ch.V)
+		}
+		if ch := t.Child(idPROTOCOL); ch != nil {
+			uri.Protocol = string(ch.V)
+		}
 	}
 	return
 }

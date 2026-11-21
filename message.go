@@ -165,6 +165,9 @@ func (m Message) MarshalTo(w io.Writer) error {
 
 	b.WriteByte(1)
 
+	if len(m.AVPs) > 0xffffff-20 {
+		return fmt.Errorf("too large message")
+	}
 	binary.Write(&buf, binary.BigEndian, uint32(20+len(m.AVPs)))
 	b.Write(buf.Bytes()[1:4])
 
@@ -184,6 +187,9 @@ func (m Message) MarshalTo(w io.Writer) error {
 	b.WriteByte(flags)
 
 	buf.Reset()
+	if m.Code > 0xffffff {
+		return fmt.Errorf("too large command code")
+	}
 	binary.Write(&buf, binary.BigEndian, m.Code)
 	b.Write(buf.Bytes()[1:4])
 

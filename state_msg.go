@@ -16,9 +16,9 @@ func (eventRcvReq) String() string {
 
 func (v eventRcvReq) exec(c *Connection) error {
 	var err error
-	if c.state == closed || c.state == waitCER || c.state == waitCEA {
+	if c.stateIs(closed) || c.stateIs(waitCER) || c.stateIs(waitCEA) {
 		err = RejectRxMessage{
-			State: c.state, ErrMsg: "Request Message is not acceptable"}
+			State: c.State(), ErrMsg: "Request Message is not acceptable"}
 	}
 	if TraceRxMessage != nil {
 		TraceRxMessage(c, v.m, err)
@@ -30,7 +30,7 @@ func (v eventRcvReq) exec(c *Connection) error {
 	var ch chan Message
 	// Auth-Session-State AVP=STATE_MAINTAINED
 	if bytes.Contains(v.m.AVPs, []byte{
-		0x00, 0x00, 0x01, 0x15, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x00, 0x00, 0x00}) {
+		0x00, 0x00, 0x01, 0x15, 0x40, 0x00, 0x00, 0x0c, 0x00, 0x00, 0x00, 0x00}) {
 		ch = c.rcvQueue
 	} else {
 		ch = sharedQ
@@ -39,7 +39,7 @@ func (v eventRcvReq) exec(c *Connection) error {
 	v.m.notify = c.notify
 
 	result := Success
-	if c.state == locked {
+	if c.stateIs(locked) {
 		result = UnableToDeliver
 	} else if len(ch) == cap(ch) {
 		result = TooBusy
@@ -84,10 +84,10 @@ func (eventRcvAns) String() string {
 func (v eventRcvAns) exec(c *Connection) error {
 	var err error
 
-	if c.state != open && c.state != locked {
+	if !c.stateIs(open) && !c.stateIs(locked) {
 		err = InvalidMessage{
 			Code:   UnableToComply,
-			ErrMsg: "Answer Message is not acceptable in " + c.state.String() + " state"}
+			ErrMsg: "Answer Message is not acceptable in " + c.State() + " state"}
 	} else if ch, ok := c.sndQueue[v.m.HbHID]; ok {
 		ch <- v.m
 	} else {

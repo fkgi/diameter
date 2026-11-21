@@ -55,9 +55,9 @@ func (eventRcvCER) String() string {
 
 func (v eventRcvCER) exec(c *Connection) error {
 	var err error
-	if c.state != waitCER {
+	if !c.stateIs(waitCER) {
 		err = RejectRxMessage{
-			State: c.state, ErrMsg: "CER is not acceptable"}
+			State: c.State(), ErrMsg: "CER is not acceptable"}
 	}
 	if TraceRxMessage != nil {
 		TraceRxMessage(c, v.m, err)
@@ -293,7 +293,7 @@ func (v eventRcvCER) exec(c *Connection) error {
 		err = TransportTxError{err: e}
 		c.notify <- eventPeerDisc{reason: err}
 	} else if err == nil {
-		c.state = open
+		c.update(open)
 		// wdTimer.Stop()
 		c.wdTimer = time.AfterFunc(WDInterval, func() {
 			c.notify <- eventWatchdog{}
@@ -323,10 +323,10 @@ func (v eventRcvCEA) exec(c *Connection) error {
 	if v.m.FlgP {
 		err = InvalidMessage{
 			Code: InvalidHdrBits, ErrMsg: "CEA must not enable P flag"}
-	} else if c.state != waitCEA {
+	} else if !c.stateIs(waitCEA) {
 		err = InvalidMessage{
 			Code:   UnableToComply,
-			ErrMsg: "CEA is not acceptable in " + c.state.String() + " state"}
+			ErrMsg: "CEA is not acceptable in " + c.State() + " state"}
 	} else if _, ok := c.sndQueue[v.m.HbHID]; !ok {
 		err = InvalidMessage{
 			Code:   UnableToComply,
@@ -517,7 +517,7 @@ func (v eventRcvCEA) exec(c *Connection) error {
 			c.stateID = oState
 		}
 
-		c.state = open
+		c.update(open)
 		c.wdTimer.Stop()
 		c.wdTimer = time.AfterFunc(WDInterval, func() {
 			c.notify <- eventWatchdog{}

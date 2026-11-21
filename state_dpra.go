@@ -34,9 +34,9 @@ func (eventRcvDPR) String() string {
 
 func (v eventRcvDPR) exec(c *Connection) error {
 	var err error
-	if c.state != open && c.state != locked {
+	if !c.stateIs(open) && !c.stateIs(locked) {
 		err = RejectRxMessage{
-			State: c.state, ErrMsg: "DPR is not acceptable"}
+			State: c.State(), ErrMsg: "DPR is not acceptable"}
 	}
 	if TraceRxMessage != nil {
 		TraceRxMessage(c, v.m, err)
@@ -144,7 +144,7 @@ func (v eventRcvDPR) exec(c *Connection) error {
 		err = TransportTxError{err: e}
 		c.notify <- eventPeerDisc{reason: err}
 	} else if err == nil {
-		c.state = closing
+		c.update(closing)
 		c.wdTimer.Stop()
 		c.wdTimer = time.AfterFunc(TransactionWait, func() {
 			c.notify <- eventPeerDisc{}
@@ -171,10 +171,10 @@ func (v eventRcvDPA) exec(c *Connection) error {
 	if v.m.FlgP {
 		err = InvalidMessage{
 			Code: InvalidHdrBits, ErrMsg: "DPA must not enable P flag"}
-	} else if c.state != closing {
+	} else if !c.stateIs(closing) {
 		err = InvalidMessage{
 			Code:   UnableToComply,
-			ErrMsg: "DPA is not acceptable in " + c.state.String() + " state"}
+			ErrMsg: "DPA is not acceptable in " + c.State() + " state"}
 	} else if _, ok := c.sndQueue[v.m.HbHID]; !ok {
 		err = InvalidMessage{
 			Code:   UnableToComply,
