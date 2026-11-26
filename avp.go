@@ -256,7 +256,7 @@ func (a AVP) Decode(d interface{}) (e error) {
 			e = io.EOF
 		}
 	case *time.Time:
-		if len(a.Data) != 8 {
+		if len(a.Data) != 4 {
 			e = io.EOF
 		} else {
 			buf := bytes.NewReader(a.Data)

@@ -100,8 +100,8 @@ func _uri() abnf.Rule {
 
 func _scheme() abnf.Rule {
 	return abnf.A(
-		abnf.C(abnf.K(abnf.VS("aaa"), idSCHEME), abnf.VS("://")),
-		abnf.C(abnf.K(abnf.VS("aaas"), idSCHEME), abnf.VS("://")))
+		abnf.C(abnf.K(abnf.VS("aaas"), idSCHEME), abnf.VS("://")),
+		abnf.C(abnf.K(abnf.VS("aaa"), idSCHEME), abnf.VS("://")))
 }
 
 func _identity() abnf.Rule {
