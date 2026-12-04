@@ -11,7 +11,46 @@ It receive HTTP REST answer, then make Diameter answer message from received HTT
 
 HTTP REST request/answer must have specific format JSON document. Dictionary file for converting Diameter message and JSON document must pre-configured.
 
-<img width="500" alt="overview" src="https://github.com/user-attachments/assets/96ab1303-c168-4f45-aad2-a478e3c7006f" />
+```mermaid
+flowchart TD
+roundrobin
+subgraph HTTP
+    client[HTTP client]
+    server[HTTP server]
+end
+subgraph Diameter
+peer1[Diameter peer #1]
+peer2[Diameter peer #2]
+peerN[Diameter peer #N]
+end
+roundrobin <--> peer1
+roundrobin <--> peer2
+roundrobin <--> peerN
+client --> roundrobin
+roundrobin --> server
+
+```
+```mermaid
+sequenceDiagram
+    actor user
+    participant client as HTTP client
+    participant server as HTTP server
+    participant roundrobin
+    participant peer as Diameter peer
+
+    user -) client: Call new request
+    client ->> +roundrobin: HTTP POST with JSON boject
+    roundrobin ->> +peer: Diameter Request
+    Note over peer: message handling
+    peer -->> -roundrobin: Diameter Answer
+    roundrobin -->> -client: HTTP response with JSON object
+    user -) peer: Call new request
+    peer ->> +roundrobin: Diameter Request
+    roundrobin ->> +server: HTTP POST with JSON boject
+    Note over server: message handling
+    server -->> -roundrobin: HTTP response with JSON boject
+    roundrobin -->> -peer: Diameter Answer
+```
 
 Round-Robin can connect to multiple peer node.
 But there is no routing function. Round-Robin select destination only by loadshare.
@@ -239,15 +278,15 @@ Each elements of array are value of independent AVP that has same AVP ID.
 
 ```json
 {
-    "Session-Id": "mme.ecp.mcc99.mnc999.3gppnetwork.org;12345",
+    "Session-Id": "mme.ecp.mcc099.mnc999.3gppnetwork.org;12345",
     "Vendor-Specific-Application-Id": {
         "Vendor-Id": 10415,
         "Auth-Application-Id": 16777251
     },
     "Auth-Session-State": "NO_STATE_MAINTAINED",
-    "Origin-Host": "mme.ecp.mcc99.mnc999.3gppnetwork.org",
-    "Origin-Realm": "ecp.mcc99.mnc999.3gppnetwork.org",
-    "Destination-Realm": "ecp.mcc99.mnc999.3gppnetwork.org",
+    "Origin-Host": "mme.ecp.mcc099.mnc999.3gppnetwork.org",
+    "Origin-Realm": "ecp.mcc099.mnc999.3gppnetwork.org",
+    "Destination-Realm": "ecp.mcc099.mnc999.3gppnetwork.org",
     "User-Name": "999990123456789",
     "RAT-Type": "EUTRAN",
     "ULR-Flags": 98,
