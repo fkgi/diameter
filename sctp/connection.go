@@ -3,8 +3,21 @@ package sctp
 import (
 	"fmt"
 	"net"
+	"syscall"
 	"time"
 )
+
+type busy struct{}
+
+func (busy) Error() string {
+	return syscall.EAGAIN.Error()
+}
+func (busy) Timeout() bool {
+	return true
+}
+func (busy) Temporary() bool {
+	return true
+}
 
 // SCTPConn is an implementation of the Conn interface for SCTP network connections.
 type SCTPConn struct {

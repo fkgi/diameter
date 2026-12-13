@@ -300,18 +300,6 @@ func sctpSend(c *SCTPConn, b []byte) (n int, e error) {
 	}
 }
 
-type busy struct{}
-
-func (busy) Error() string {
-	return syscall.EAGAIN.Error()
-}
-func (busy) Timeout() bool {
-	return true
-}
-func (busy) Temporary() bool {
-	return true
-}
-
 func sctpRecvmsg(c *SCTPConn, b []byte) (n int, e error) {
 	var on, f int
 	for {

@@ -2,7 +2,9 @@ package diameter
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
+	"hash/fnv"
 	"net"
 	"time"
 )
@@ -151,8 +153,27 @@ func (c *Connection) serve() error {
 	}()
 	go func() {
 		// handle Rx Diameter message
+		h := fnv.New32a()
 		for req, ok := <-c.rcvQueue; ok; req, ok = <-c.rcvQueue {
-			handleMsg(req)
+			id := ""
+			for rdr := bytes.NewReader(req.AVPs); rdr.Len() != 0; {
+				a := AVP{}
+				if e := a.UnmarshalFrom(rdr); e != nil {
+				} else if a.Code != 263 {
+					continue
+				} else if v, e := GetSessionID(a); e == nil {
+					id = v
+				}
+				break
+			}
+
+			if id == "" {
+				sharedQ <- req
+			} else {
+				h.Reset()
+				h.Write([]byte(id))
+				sessionQ[int(h.Sum32()%minWorkers)] <- req
+			}
 		}
 	}()
 

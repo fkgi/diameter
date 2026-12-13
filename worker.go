@@ -13,28 +13,32 @@ const (
 
 var (
 	sharedQ       = make(chan Message, maxWorkers+minWorkers)
+	sessionQ      = make([]chan Message, minWorkers)
 	activeWorkers = make(chan int, 1)
 )
 
 func init() {
 	activeWorkers <- 0
-	for range minWorkers {
-		go func() {
-			for req, ok := <-sharedQ; ok; req, ok = <-sharedQ {
-				handleMsg(req)
-			}
-		}()
+	for i := range sessionQ {
+		sessionQ[i] = make(chan Message, minWorkers+maxWorkers)
 	}
-	/*
-		go func() {
-			t := time.NewTicker(time.Second)
-			for {
-				<-t.C
-				fmt.Println("q=", SharedMessagegQueue(),
-					"wkr=", ActiveSharedWorkers())
+	for i := range minWorkers {
+		go baseWorker(i)
+	}
+}
+
+func baseWorker(i int) {
+	for {
+		select {
+		case req, ok := <-sharedQ:
+			if !ok {
+				return
 			}
-		}()
-	*/
+			handleMsg(req)
+		case req := <-sessionQ[i]:
+			handleMsg(req)
+		}
+	}
 }
 
 func workerCheck() {
@@ -52,25 +56,27 @@ func workerCheck() {
 	activeWorkers <- a
 
 	for range acl {
-		go func() {
-			t := time.NewTimer(cooltime)
-			for run := true; run; {
-				select {
-				case req, ok := <-sharedQ:
-					if ok {
-						handleMsg(req)
-						t.Reset(cooltime)
-					} else {
-						run = false
-					}
-				case <-t.C:
-					run = false
-				}
-			}
-			t.Stop()
-			activeWorkers <- (<-activeWorkers - 1)
-		}()
+		go extWorker()
 	}
+}
+
+func extWorker() {
+	t := time.NewTimer(cooltime)
+	for run := true; run; {
+		select {
+		case req, ok := <-sharedQ:
+			if ok {
+				handleMsg(req)
+				t.Reset(cooltime)
+			} else {
+				run = false
+			}
+		case <-t.C:
+			run = false
+		}
+	}
+	t.Stop()
+	activeWorkers <- (<-activeWorkers - 1)
 }
 
 func handleMsg(req Message) {
